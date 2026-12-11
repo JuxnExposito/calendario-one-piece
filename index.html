@@ -2515,6 +2515,12 @@
       40%, 60% { transform: translateX(7px) rotate(1deg); }
     }
 
+    /* El cartel queda oculto hasta empezar a raspar: si el navegador borra el
+       dibujo del sello (iPhone al cambiar de app), no se ve la carta */
+    .door-card:not(.open):not(.scratch-started) .door-inside {
+      visibility: hidden;
+    }
+
     /* Carta elegida para raspar: brillo dorado y sin desplazamiento al tocarla */
     .scratch-canvas.armed {
       touch-action: none;
@@ -4722,6 +4728,19 @@
     };
     stampImageObj.src = STAMP_URI;
 
+    // iPhone puede vaciar los canvas al volver de otra app: repintar los sellos sin empezar
+    function repaintStamps() {
+      document.querySelectorAll('.scratch-canvas').forEach((cvs) => {
+        const card = cvs.closest('.door-card');
+        if (cvs.dataset.scratched || !card || card.classList.contains('open')) return;
+        drawStampOnCanvas(cvs, Number(cvs.dataset.day));
+      });
+    }
+    document.addEventListener('visibilitychange', () => {
+      if (document.visibilityState === 'visible') repaintStamps();
+    });
+    window.addEventListener('pageshow', repaintStamps);
+
     function drawStampOnCanvas(cvs, dayNum) {
       const rect = cvs.getBoundingClientRect();
       const w = Math.max(174, Math.round(rect.width || 180));
@@ -4999,6 +5018,7 @@
           if (!startPt || Math.hypot(pt.x - startPt.x, pt.y - startPt.y) <= 6) return;
           // Empieza a raspar: esta carta bloquea a las demás hasta descubrirla
           didDrag = true;
+          card.classList.add('scratch-started');
           activeScratch = { day: item.day, cvs, card };
           eraseAt(startPt);
         }
