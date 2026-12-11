@@ -4306,6 +4306,41 @@
         transition-duration: 0.01ms !important;
       }
     }
+  
+    /* ===== Modo ligero para móviles =====
+       En iPhone, los filtros grandes (desenfoque del fondo y sombras del modal)
+       se recalculan en cada fotograma de la animación y agotan la memoria:
+       Safari recarga la página. En pantallas táctiles se quitan. */
+    @media (hover: none), (max-width: 700px) {
+      .modal-backdrop {
+        -webkit-backdrop-filter: none;
+        backdrop-filter: none;
+        background: rgba(6, 10, 24, 0.9);
+      }
+      html body .modal-shell.modal-shell.modal-shell {
+        filter: none;
+      }
+      .toolbar,
+      .toolbar .badge,
+      .toolbar button {
+        -webkit-backdrop-filter: none;
+        backdrop-filter: none;
+      }
+      /* Sin inclinación 3D: cada carta deja de ser una capa aparte */
+      .door-card {
+        transform: none;
+      }
+      /* Con el modal abierto, lo de detrás deja de animarse */
+      body:has(.modal-backdrop.visible) .grid *,
+      body:has(.modal-backdrop.visible) .snow-layer,
+      body:has(.modal-backdrop.visible) .logo-banner img,
+      body:has(.modal-backdrop.visible) .treasure-counter * {
+        animation-play-state: paused !important;
+      }
+      body:has(.modal-backdrop.visible) .grid {
+        visibility: hidden;
+      }
+    }
   </style>
 </head>
 <body>
