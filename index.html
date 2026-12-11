@@ -4312,13 +4312,49 @@
        se recalculan en cada fotograma de la animación y agotan la memoria:
        Safari recarga la página. En pantallas táctiles se quitan. */
     @media (hover: none), (max-width: 700px) {
+      /* Desenfoque falso: el fondo reducido y estirado ya se ve borroso, sin coste */
       .modal-backdrop {
         -webkit-backdrop-filter: none;
         backdrop-filter: none;
-        background: rgba(6, 10, 24, 0.9);
+        background:
+          linear-gradient(rgba(6, 10, 24, 0.62), rgba(6, 10, 24, 0.74)),
+          url('data:image/jpeg;base64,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') center / cover no-repeat;
       }
       html body .modal-shell.modal-shell.modal-shell {
         filter: none;
+        --halo: transparent;
+      }
+      /* Sombra fija detrás del modal (degradado, no filtro) */
+      .modal-shell::before,
+      .modal-shell::after {
+        content: "";
+        position: absolute;
+        pointer-events: none;
+        z-index: -1;
+        border-radius: 50%;
+      }
+      .modal-shell::before {
+        inset: 4% -6% -7% -6%;
+        background: radial-gradient(closest-side, rgba(0, 0, 0, 0.78), rgba(0, 0, 0, 0.45) 60%, transparent);
+      }
+      /* Resplandor de color por personaje: solo se anima la opacidad */
+      .modal-shell::after {
+        inset: -16% -20%;
+        background: radial-gradient(closest-side, var(--halo) 58%, transparent 100%);
+        animation: haloPulse 2.4s ease-in-out infinite;
+      }
+      html body .modal-shell.roger-gold.roger-gold { --halo: rgba(250, 204, 21, 0.55); }
+      html body .modal-shell.perona-glow.perona-glow { --halo: rgba(192, 132, 252, 0.5); }
+      html body .modal-shell.hancock-glow.hancock-glow { --halo: rgba(244, 63, 94, 0.5); }
+      html body .modal-shell.robin-glow.robin-glow { --halo: rgba(147, 51, 234, 0.5); }
+      html body .modal-shell.franky-glow.franky-glow { --halo: rgba(14, 165, 233, 0.5); }
+      html body .modal-shell.jinbe-glow.jinbe-glow { --halo: rgba(13, 148, 136, 0.5); }
+      html body .modal-shell.sabo-fire.sabo-fire { --halo: rgba(56, 189, 248, 0.45); }
+      html body .modal-shell.ace-fire.ace-fire { --halo: rgba(255, 110, 20, 0.45); }
+      html body .modal-shell.brook-outline.brook-outline { --halo: rgba(255, 255, 255, 0.35); }
+      @keyframes haloPulse {
+        0%, 100% { opacity: 0.7; }
+        50% { opacity: 1; }
       }
       .toolbar,
       .toolbar .badge,
@@ -4326,9 +4362,15 @@
         -webkit-backdrop-filter: none;
         backdrop-filter: none;
       }
-      /* Sin inclinación 3D: cada carta deja de ser una capa aparte */
+      /* Sin inclinación 3D: cada carta deja de ser una capa aparte.
+         La carta elegida se eleva en 2D */
       .door-card {
         transform: none;
+        transition: transform 0.25s var(--ease-spring, ease-out);
+      }
+      .door-card.scratch-armed {
+        transform: translateY(-5px) scale(1.03);
+        z-index: 2;
       }
       /* Con el modal abierto, lo de detrás deja de animarse */
       body:has(.modal-backdrop.visible) .grid *,
@@ -4336,6 +4378,9 @@
       body:has(.modal-backdrop.visible) .logo-banner img,
       body:has(.modal-backdrop.visible) .treasure-counter * {
         animation-play-state: paused !important;
+      }
+      @media (prefers-reduced-motion: reduce) {
+        .modal-shell::after { animation: none; }
       }
       body:has(.modal-backdrop.visible) .grid {
         visibility: hidden;
