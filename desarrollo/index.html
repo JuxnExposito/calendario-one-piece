@@ -5289,6 +5289,12 @@
       let didDrag = false;
       // Aviso pendiente: solo se muestra si fue un toque, no al desplazar la página
       let pendingTap = null;
+      let openAfterRelease = false;
+      function autoOpen() {
+        openAfterRelease = false;
+        if (!card.isConnected || modalBackdrop.classList.contains('visible')) return;
+        if (!isDayLocked(item.day)) openModal(item.day);
+      }
 
       function getPos(e) {
         const r = cvs.getBoundingClientRect();
@@ -5330,6 +5336,12 @@
           setTimeout(() => showTrapToast(card), 450);
         } else {
           card.setAttribute('aria-label', `Día ${item.day}: ${item.name}`);
+          // Al terminar el giro se abre la tarjeta sola, sin otro toque.
+          // Si el dedo sigue raspando, espera a que lo levante (así ese toque no la cierra)
+          setTimeout(() => {
+            if (scratching) openAfterRelease = true;
+            else autoOpen();
+          }, 1000);
         }
       }
 
@@ -5407,6 +5419,7 @@
         scratching = false;
         lastPt = null;
         startPt = null;
+        if (openAfterRelease) setTimeout(autoOpen, 250);
         if (e && e.pointerId !== undefined) {
           try { cvs.releasePointerCapture(e.pointerId); } catch (_) {}
         }
