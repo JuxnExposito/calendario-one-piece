@@ -2770,24 +2770,92 @@
     }
 
     /* ===== Evento especial (Caza de piratas) ===== */
-    .event-pill {
-      display: inline-block;
-      margin-left: 10px;
-      padding: 4px 12px;
-      border-radius: 999px;
-      border: 1px solid var(--gold);
-      background: linear-gradient(135deg, rgba(185, 28, 28, 0.85), rgba(120, 20, 20, 0.85));
-      color: #fde68a;
-      font-size: 0.8rem;
-      font-weight: 800;
-      letter-spacing: 0.03em;
-      box-shadow: 0 0 14px rgba(250, 204, 21, 0.35);
-      animation: eventPulse 2.4s ease-in-out infinite;
+    .event-banner {
+      display: flex;
+      align-items: center;
+      gap: 18px;
+      max-width: 640px;
+      margin: 0 auto 22px;
+      padding: 14px 20px 14px 16px;
+      border-radius: 14px;
+      border: 2px solid var(--gold);
+      background:
+        radial-gradient(ellipse at 15% 20%, rgba(120, 70, 20, 0.14), transparent 60%),
+        linear-gradient(155deg, #f6e9cb 0%, #ecd9ab 55%, #dfc48e 100%);
+      color: #3b2410;
+      box-shadow: 0 10px 28px rgba(0, 0, 0, 0.45), inset 0 0 26px rgba(68, 34, 10, 0.22);
+      animation: eventPulse 2.6s ease-in-out infinite;
     }
-    .event-pill[hidden] { display: none; }
+    .event-banner[hidden] { display: none; }
     @keyframes eventPulse {
-      0%, 100% { box-shadow: 0 0 10px rgba(250, 204, 21, 0.25); }
-      50% { box-shadow: 0 0 20px rgba(250, 204, 21, 0.6); }
+      0%, 100% { box-shadow: 0 10px 28px rgba(0,0,0,0.45), inset 0 0 26px rgba(68,34,10,0.22), 0 0 0 rgba(250,204,21,0); }
+      50% { box-shadow: 0 10px 28px rgba(0,0,0,0.45), inset 0 0 26px rgba(68,34,10,0.22), 0 0 26px rgba(250,204,21,0.55); }
+    }
+    .event-poster {
+      position: relative;
+      flex: 0 0 auto;
+      width: 84px;
+      height: 121px;
+      transform: rotate(-5deg);
+      filter: drop-shadow(0 6px 8px rgba(0, 0, 0, 0.4));
+    }
+    .event-poster .door-inside {
+      width: 190px;
+      height: 274px;
+      inset: auto;
+      left: 0;
+      top: 0;
+      transform: scale(0.442);
+      transform-origin: top left;
+      visibility: visible;
+    }
+    .event-poster .wanted-day-pill { display: none; }
+    .event-banner.caught .event-poster { transform: rotate(-5deg); }
+    .event-banner.caught .event-poster::after {
+      content: "¡ATRAPADO!";
+      position: absolute;
+      left: 50%;
+      top: 46%;
+      transform: translate(-50%, -50%) rotate(-18deg);
+      padding: 2px 6px;
+      border: 3px solid #b91c1c;
+      border-radius: 6px;
+      color: #b91c1c;
+      background: rgba(255, 245, 230, 0.75);
+      font-weight: 900;
+      font-size: 0.78rem;
+      letter-spacing: 0.04em;
+      white-space: nowrap;
+    }
+    .event-text { min-width: 0; }
+    .event-tag {
+      display: inline-block;
+      padding: 2px 10px;
+      border-radius: 999px;
+      background: #8b1d1d;
+      color: #fde68a;
+      font-size: 0.72rem;
+      font-weight: 800;
+      letter-spacing: 0.04em;
+      text-transform: uppercase;
+    }
+    .event-title {
+      margin-top: 6px;
+      font-family: 'Didot', 'Bodoni MT', 'Baskerville', Georgia, serif;
+      font-weight: 900;
+      font-size: 1.25rem;
+      line-height: 1.15;
+    }
+    .event-body {
+      margin: 4px 0 0;
+      font-size: 0.9rem;
+      line-height: 1.4;
+    }
+    @media (max-width: 700px) {
+      .event-banner { margin: 0 10px 18px; gap: 14px; padding: 12px 14px 12px 12px; }
+      .event-tag { font-size: 0.64rem; letter-spacing: 0.02em; white-space: nowrap; padding: 2px 8px; }
+      .event-title { font-size: 1.08rem; }
+      .event-body { font-size: 0.84rem; }
     }
     .event-toast {
       position: fixed;
@@ -4713,7 +4781,6 @@
     <div class="toolbar">
       <div class="stats">
         <span id="modeInfo" style="color: var(--muted); font-size: 0.86rem;">Modo libre activado</span>
-        <span class="event-pill" id="eventPill" hidden>🏴‍☠️ Evento: Caza de piratas</span>
       </div>
       <div class="controls">
         <button id="toggleModeBtn" type="button">Activar bloqueo por fecha</button>
@@ -4721,6 +4788,15 @@
         <button id="resetBtn" type="button">Reiniciar</button>
       </div>
     </div>
+
+    <section class="event-banner" id="eventBanner" hidden aria-live="polite">
+      <div class="event-poster" id="eventPoster" aria-hidden="true"></div>
+      <div class="event-text">
+        <div class="event-tag">🏴‍☠️ Evento · Caza de piratas</div>
+        <div class="event-title" id="eventTitle">Se busca: Monkey D. Luffy</div>
+        <p class="event-body" id="eventBody">Anda escondido entre estas cartas… Si lo encuentras, no vendrá solo: <b>botín extra</b> para quien lo atrape.</p>
+      </div>
+    </section>
 
     <main class="grid" id="calendarGrid" aria-label="Casillas del calendario de adviento"></main>
 
@@ -5019,6 +5095,29 @@
       return todayStr() === PIRATE_HUNT_DATE || /[?&]evento\b/.test(location.search);
     }
     const forceRevealers = new Map();
+    function updateEventBanner() {
+      const banner = document.getElementById('eventBanner');
+      if (!banner) return;
+      if (!pirateHuntActive()) { banner.hidden = true; return; }
+      banner.hidden = false;
+      const poster = document.getElementById('eventPoster');
+      if (poster && !poster.firstChild) {
+        const src = document.querySelector(`.door-card[data-day="${PIRATE_HUNT_LEADER}"] .door-inside`);
+        if (src) {
+          const clone = src.cloneNode(true);
+          clone.querySelectorAll('[id]').forEach((n) => n.removeAttribute('id'));
+          poster.appendChild(clone);
+        }
+      }
+      const caught = openedDays.has(PIRATE_HUNT_LEADER);
+      banner.classList.toggle('caught', caught);
+      document.getElementById('eventTitle').textContent = caught
+        ? '¡Luffy atrapado!'
+        : 'Se busca: Monkey D. Luffy';
+      document.getElementById('eventBody').innerHTML = caught
+        ? 'No vino solo: <b>Ace y Sabo</b> se unieron a la tripulación. ¡Botín extra conseguido!'
+        : 'Anda escondido entre estas cartas… Si lo encuentras, no vendrá solo: <b>botín extra</b> para quien lo atrape.';
+    }
     function showEventToast(html) {
       const t = document.createElement('div');
       t.className = 'event-toast';
@@ -5101,10 +5200,6 @@
     if (USER_MODE) {
       document.body.classList.add("user-mode");
       updateUserInfo();
-    }
-    if (pirateHuntActive()) {
-      const pill = document.getElementById("eventPill");
-      if (pill) pill.hidden = false;
     }
     let activeDay = null;
 
@@ -5429,6 +5524,7 @@
               const fn = forceRevealers.get(d);
               if (fn) fn();
             }, 1300 + i * 700));
+            setTimeout(updateEventBanner, 1300 + pending.length * 700);
           }
         }
         if (item.trap) {
@@ -9422,6 +9518,7 @@ function renderChibiBadge(dayNum, isModal = false) {
     };
 
     renderGrid();
+    updateEventBanner();
     // Iconos incrustados directamente desde download.png
   </script>
 </body>
