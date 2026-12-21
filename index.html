@@ -2769,6 +2769,53 @@
       }
     }
 
+    /* ===== Evento especial (Caza de piratas) ===== */
+    .event-pill {
+      display: inline-block;
+      margin-left: 10px;
+      padding: 4px 12px;
+      border-radius: 999px;
+      border: 1px solid var(--gold);
+      background: linear-gradient(135deg, rgba(185, 28, 28, 0.85), rgba(120, 20, 20, 0.85));
+      color: #fde68a;
+      font-size: 0.8rem;
+      font-weight: 800;
+      letter-spacing: 0.03em;
+      box-shadow: 0 0 14px rgba(250, 204, 21, 0.35);
+      animation: eventPulse 2.4s ease-in-out infinite;
+    }
+    .event-pill[hidden] { display: none; }
+    @keyframes eventPulse {
+      0%, 100% { box-shadow: 0 0 10px rgba(250, 204, 21, 0.25); }
+      50% { box-shadow: 0 0 20px rgba(250, 204, 21, 0.6); }
+    }
+    .event-toast {
+      position: fixed;
+      left: 50%;
+      top: 18px;
+      z-index: 60;
+      transform: translateX(-50%);
+      width: min(92vw, 420px);
+      padding: 12px 16px;
+      border-radius: 14px;
+      border: 2px solid var(--gold);
+      background: linear-gradient(135deg, rgba(127, 29, 29, 0.96), rgba(11, 19, 43, 0.96));
+      color: #fef3c7;
+      text-align: center;
+      font-weight: 800;
+      font-size: 0.95rem;
+      line-height: 1.35;
+      box-shadow: 0 10px 30px rgba(0, 0, 0, 0.5), 0 0 24px rgba(250, 204, 21, 0.35);
+      pointer-events: none;
+      animation: eventToast 3.6s cubic-bezier(0.16, 1, 0.3, 1) forwards;
+    }
+    .event-toast small { display: block; font-weight: 600; font-size: 0.8rem; opacity: 0.85; margin-top: 3px; }
+    @keyframes eventToast {
+      0% { opacity: 0; transform: translate(-50%, -30px) scale(0.9); }
+      10%, 85% { opacity: 1; transform: translate(-50%, 0) scale(1); }
+      100% { opacity: 0; transform: translate(-50%, -14px) scale(0.97); }
+    }
+
     .lock-toast {
       position: absolute;
       left: 50%;
@@ -4666,6 +4713,7 @@
     <div class="toolbar">
       <div class="stats">
         <span id="modeInfo" style="color: var(--muted); font-size: 0.86rem;">Modo libre activado</span>
+        <span class="event-pill" id="eventPill" hidden>🏴‍☠️ Evento: Caza de piratas</span>
       </div>
       <div class="controls">
         <button id="toggleModeBtn" type="button">Activar bloqueo por fecha</button>
@@ -4961,6 +5009,23 @@
     function todayLimit() {
       return DAILY_LIMIT + (DAILY_BONUS[todayStr()] || 0);
     }
+    /* Evento especial: Caza de piratas. Ese día, al raspar a Luffy se abren solas
+       las cartas de sus hermanos Ace y Sabo (no gastan cartas del día).
+       Para probarlo otro día: añadir ?evento a la dirección. */
+    const PIRATE_HUNT_DATE = "2026-12-22";
+    const PIRATE_HUNT_LEADER = 1;
+    const PIRATE_HUNT_BROTHERS = [13, 14];
+    function pirateHuntActive() {
+      return todayStr() === PIRATE_HUNT_DATE || /[?&]evento\b/.test(location.search);
+    }
+    const forceRevealers = new Map();
+    function showEventToast(html) {
+      const t = document.createElement('div');
+      t.className = 'event-toast';
+      t.innerHTML = html;
+      document.body.appendChild(t);
+      setTimeout(() => t.remove(), 3700);
+    }
     function dailyLimitReached() {
       return USER_MODE && scratchedToday() >= todayLimit();
     }
@@ -5036,6 +5101,10 @@
     if (USER_MODE) {
       document.body.classList.add("user-mode");
       updateUserInfo();
+    }
+    if (pirateHuntActive()) {
+      const pill = document.getElementById("eventPill");
+      if (pill) pill.hidden = false;
     }
     let activeDay = null;
 
@@ -5329,6 +5398,19 @@
         spawnScratchFlakes(card, pt, cvs);
       }
 
+      // Apertura regalada por el evento: sin raspar, sin gastar carta y sin abrir la ficha
+      forceRevealers.set(item.day, () => {
+        if (openedDays.has(item.day) || !card.isConnected) return false;
+        openedDays.add(item.day);
+        saveState();
+        if (armedScratch && armedScratch.cvs === cvs) disarmScratch();
+        if (activeScratch && activeScratch.cvs === cvs) activeScratch = null;
+        card.classList.add('open');
+        card.setAttribute('aria-label', `Día ${item.day}: ${item.name}`);
+        playRevealFx(card, true);
+        return true;
+      });
+
       function revealCard() {
         if (openedDays.has(item.day)) return;
         openedDays.add(item.day);
@@ -5337,6 +5419,18 @@
         if (armedScratch && armedScratch.cvs === cvs) disarmScratch();
         card.classList.add('open');
         playRevealFx(card, didDrag);
+        let autoOpenDelay = 1000;
+        if (item.day === PIRATE_HUNT_LEADER && pirateHuntActive()) {
+          const pending = PIRATE_HUNT_BROTHERS.filter((d) => !openedDays.has(d) && forceRevealers.has(d));
+          if (pending.length) {
+            autoOpenDelay = 1300 + pending.length * 700 + 900;
+            setTimeout(() => showEventToast('🏴‍☠️ ¡Caza de piratas!<small>Luffy ha llamado a sus hermanos: ¡Ace y Sabo se unen!</small>'), 900);
+            pending.forEach((d, i) => setTimeout(() => {
+              const fn = forceRevealers.get(d);
+              if (fn) fn();
+            }, 1300 + i * 700));
+          }
+        }
         if (item.trap) {
           card.setAttribute('aria-label', 'Carta trampa: sin premio');
           setTimeout(() => showTrapToast(card), 450);
@@ -5347,7 +5441,7 @@
           setTimeout(() => {
             if (scratching) openAfterRelease = true;
             else autoOpen();
-          }, 1000);
+          }, autoOpenDelay);
         }
       }
 
@@ -5597,6 +5691,7 @@
 
     function renderGrid() {
       gridEl.innerHTML = "";
+      forceRevealers.clear();
       GRID_ENTRIES.forEach((item, idx) => {
         const wrapper = document.createElement("div");
         wrapper.className = "door-wrapper";
