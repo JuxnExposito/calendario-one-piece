@@ -4956,16 +4956,22 @@
       localStorage.setItem(DAILY_KEY, JSON.stringify({ date: todayStr(), count: scratchedToday() + 1 }));
       updateUserInfo();
     }
+    /* Cartas extra para un día concreto (clave = todayStr()) */
+    const DAILY_BONUS = { "2026-12-21": 2 };
+    function todayLimit() {
+      return DAILY_LIMIT + (DAILY_BONUS[todayStr()] || 0);
+    }
     function dailyLimitReached() {
-      return USER_MODE && scratchedToday() >= DAILY_LIMIT;
+      return USER_MODE && scratchedToday() >= todayLimit();
     }
     function updateUserInfo() {
       if (!USER_MODE) return;
       const el = document.getElementById("modeInfo");
       if (!el) return;
-      const left = Math.max(0, DAILY_LIMIT - scratchedToday());
+      const left = Math.max(0, todayLimit() - scratchedToday());
+      const bonus = DAILY_BONUS[todayStr()] || 0;
       el.textContent = left > 0
-        ? `Puedes raspar ${DAILY_LIMIT} cartas al día · Hoy te ${left === 1 ? "queda 1" : `quedan ${left}`}`
+        ? `${bonus ? `🎁 ¡Bonus! Hoy puedes raspar ${todayLimit()} cartas` : `Puedes raspar ${DAILY_LIMIT} cartas al día`} · Hoy te ${left === 1 ? "queda 1" : `quedan ${left}`}`
         : "Ya raspaste tus cartas de hoy · ¡Vuelve mañana!";
     }
     function showDailyLimitFeedback(card) {
@@ -4977,7 +4983,7 @@
       if (!wrapper || wrapper.querySelector('.lock-toast')) return;
       const toast = document.createElement('div');
       toast.className = 'lock-toast';
-      toast.textContent = `🌙 Ya raspaste ${DAILY_LIMIT} cartas hoy. ¡Vuelve mañana!`;
+      toast.textContent = `🌙 Ya raspaste ${todayLimit()} cartas hoy. ¡Vuelve mañana!`;
       wrapper.appendChild(toast);
       setTimeout(() => toast.remove(), 2400);
     }
