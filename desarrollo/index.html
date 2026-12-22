@@ -2817,6 +2817,10 @@
       background: radial-gradient(circle, #ccfbf1 0%, #2dd4bf 55%, #0f766e 100%);
       font-size: 3.2rem;
     }
+    .finder-icon {
+      background: radial-gradient(circle, #fee2e2 0%, #f87171 55%, #991b1b 100%);
+      font-size: 3.2rem;
+    }
     .swap-overlay {
       position: fixed;
       inset: 0;
@@ -5769,6 +5773,7 @@
         openAfterRelease = false;
         if (!card.isConnected || modalBackdrop.classList.contains('visible')) return;
         if (item.swap) openSwap(item.day);
+        else if (item.finder) showFoundTraps();
         else if (!isDayLocked(item.day)) openModal(item.day);
       }
 
@@ -5817,8 +5822,9 @@
         openedDays.add(item.day);
         saveState();
         const swapping = item.swap && startSwap(item.day);
-        // Sin cartas por las que cambiar, el cambio devuelve el intento
-        const wonExtra = item.extra || (item.swap && !swapping);
+        // Si el cambio o la búsqueda no tienen con qué hacerse, devuelven el intento
+        const finding = item.finder && findTraps();
+        const wonExtra = item.extra || (item.swap && !swapping) || (item.finder && !finding);
         if (USER_MODE) countScratchToday(wonExtra ? 1 : 0);
         if (armedScratch && armedScratch.cvs === cvs) disarmScratch();
         card.classList.add('open');
@@ -5826,11 +5832,11 @@
         if (item.day === ROGER_DAY && rogerEventActive()) updateEventBanner();
         let autoOpenDelay = 1000;
         if (item.day === PIRATE_HUNT_LEADER) autoOpenDelay = callLuffyBrothers();
-        if (item.trap && !swapping) {
+        if (item.trap && !swapping && !finding) {
           card.setAttribute('aria-label', item.extra ? 'Intento extra' : 'Carta trampa: sin premio');
           setTimeout(() => showTrapToast(card, wonExtra), 450);
         } else {
-          card.setAttribute('aria-label', item.swap ? item.name : `Día ${item.day}: ${item.name}`);
+          card.setAttribute('aria-label', item.trap ? item.name : `Día ${item.day}: ${item.name}`);
           // Al terminar el giro se abre la tarjeta sola, sin otro toque.
           // Si el dedo sigue raspando, espera a que lo levante (así ese toque no la cierra)
           setTimeout(() => {
@@ -6054,6 +6060,35 @@
       "🤡 ¡Buggy te ha engañado!",
       "💨 ¡Vacía! El tesoro está en otra carta"
     ];
+    /* Busca trampa: destapa 2 cartas trampa sin gastar intentos */
+    const FINDER_KEY = "one_piece_advent_finder_v1" + KEY_SUFFIX;
+    const FINDER_COUNT = 2;
+    let finderFound = [];
+    // Se guardan al raspar, para que no se pierdan si recarga antes de verlas girar
+    function findTraps() {
+      finderFound = shuffled(GRID_ENTRIES.filter((e) => e.trap && !e.extra && !e.swap && !e.finder && !openedDays.has(e.day)))
+        .slice(0, FINDER_COUNT).map((e) => e.day);
+      finderFound.forEach((d) => openedDays.add(d));
+      saveState();
+      return finderFound.length > 0;
+    }
+    function showFoundTraps() {
+      const found = finderFound;
+      finderFound = [];
+      if (!found.length) return;
+      showEventToast(`🔍 ¡Busca trampa!<small>${found.length === 1 ? 'Una trampa menos' : 'Dos trampas menos'} en tu camino</small>`);
+      found.forEach((d, i) => setTimeout(() => {
+        const card = gridEl.querySelector(`.door-card[data-day="${d}"]`);
+        if (!card) return;
+        card.scrollIntoView({ block: 'center', behavior: 'instant' });
+        setTimeout(() => {
+          card.classList.add('open');
+          card.setAttribute('aria-label', 'Carta trampa: sin premio');
+          playRevealFx(card, true);
+        }, 350);
+      }, 700 + i * 1900));
+    }
+
     /* Cambio de carta: se entrega un personaje ya destapado (vuelve a quedar tapado, y su sorpresa
        bloqueada) y se recibe una de tres cartas al azar, sin gastar intento */
     const SWAP_KEY = "one_piece_advent_swap_v1" + KEY_SUFFIX;
@@ -6248,6 +6283,19 @@
         t.swap = true;
         t.name = swapName(t.day);
       });
+      /* Una sola carta de intento extra sin raspar pasa a ser «Busca trampa» */
+      let finder = null;
+      try { finder = JSON.parse(localStorage.getItem(FINDER_KEY) || "null"); } catch (_) {}
+      if (finder === null) {
+        finder = shuffled(traps.filter((t) => t.extra && !openedDays.has(t.day)))[0]?.day || 0;
+        try { localStorage.setItem(FINDER_KEY, JSON.stringify(finder)); } catch (_) {}
+      }
+      const finderCard = traps.find((t) => t.day === finder);
+      if (finderCard) {
+        finderCard.extra = false;
+        finderCard.finder = true;
+        finderCard.name = "¡Busca trampa!";
+      }
       return list;
     })();
 
@@ -6280,11 +6328,11 @@
         card.setAttribute("role", "button");
         card.setAttribute("tabindex", "0");
         card.setAttribute("aria-label", isOpen
-          ? (item.trap ? (item.swap ? item.name : item.extra ? "Intento extra" : "Carta trampa: sin premio") : `Día ${item.day}: ${item.name}`)
+          ? (item.trap ? (item.swap || item.finder ? item.name : item.extra ? "Intento extra" : "Carta trampa: sin premio") : `Día ${item.day}: ${item.name}`)
           : `Carta ${idx + 1}: sin raspar`);
-        if (item.trap) card.classList.add(item.swap ? "swap-card" : item.extra ? "extra-card" : "trap-card");
+        if (item.trap) card.classList.add(item.swap ? "swap-card" : item.finder ? "finder-card" : item.extra ? "extra-card" : "trap-card");
 
-        const bountyText = item.swap ? "ELIGE OTRA" : item.extra ? "1 CARTA MÁS" : item.trap ? "0-" : (BOUNTIES[item.day] || "DESCONOCIDA");
+        const bountyText = item.swap ? "ELIGE OTRA" : item.finder ? "2 TRAMPAS" : item.extra ? "1 CARTA MÁS" : item.trap ? "0-" : (BOUNTIES[item.day] || "DESCONOCIDA");
         const namiCoinsHtml = item.day === 3
           ? `<span class="card-coin" style="top:8%;left:6%;animation-delay:0s;">฿</span>
              <span class="card-coin" style="top:12%;right:6%;animation-delay:0.5s;">฿</span>
@@ -6368,9 +6416,9 @@
           <div class="door-inside${item.day === 9 ? ' brook-black' : ''}">
             ${namiCoinsHtml}
             ${brookNotesHtml}
-            <span class="wanted-day-pill">${item.swap ? "Cambio" : item.extra ? "Extra" : item.trap ? "Trampa" : `Día ${item.day}`}</span>
+            <span class="wanted-day-pill">${item.swap ? "Cambio" : item.finder ? "Busca" : item.extra ? "Extra" : item.trap ? "Trampa" : `Día ${item.day}`}</span>
             <div class="wanted-frame">
-              ${item.swap ? '<div class="extra-icon swap-icon">🔄</div>' : item.extra ? '<div class="extra-icon">+1</div>' : `<div class="inside-emoji" data-day="${item.trap ? 0 : item.day}">${item.emoji}</div>`}
+              ${item.swap ? '<div class="extra-icon swap-icon">🔄</div>' : item.finder ? '<div class="extra-icon finder-icon">🔍</div>' : item.extra ? '<div class="extra-icon">+1</div>' : `<div class="inside-emoji" data-day="${item.trap ? 0 : item.day}">${item.emoji}</div>`}
             </div>
             <div class="inside-name">${item.name}</div>
             <div class="wanted-bounty">${bountyText}</div>
@@ -6399,7 +6447,7 @@
             return;
           }
           if (item.trap) {
-            if (openedDays.has(item.day) && !item.extra) showTrapToast(card);
+            if (openedDays.has(item.day) && !item.extra && !item.finder) showTrapToast(card);
             return;
           }
           if (openedDays.has(item.day) && !isDayLocked(item.day)) {
@@ -6429,7 +6477,9 @@
               card.classList.add("open");
               playRevealFx(card, false);
               if (item.swap) startSwap(item.day);
+              if (item.finder && findTraps()) showFoundTraps();
             }
+            if (item.finder) return;
             if (item.swap) {
               openSwap(item.day);
               return;
@@ -9784,6 +9834,7 @@
       localStorage.removeItem(UNLOCK_KEY);
       localStorage.removeItem(ROGER_KEY);
       localStorage.removeItem(SWAP_KEY);
+      localStorage.removeItem(FINDER_KEY);
       swapState.picks = {};
       rogerState = {};
       rogerCelebrate = false;
