@@ -2769,6 +2769,20 @@
       }
     }
 
+    /* Carta de intento extra */
+    .extra-icon {
+      width: 100%;
+      height: 100%;
+      display: grid;
+      place-items: center;
+      background: radial-gradient(circle, #fff3bf 0%, #f5c542 55%, #b7791f 100%);
+      color: #7f1d1d;
+      font-family: 'Didot', 'Bodoni MT', 'Baskerville', Georgia, serif;
+      font-weight: 900;
+      font-size: 3rem;
+      text-shadow: 0 2px 0 rgba(255, 255, 255, 0.6);
+    }
+
     /* ===== Evento especial (Caza de piratas) ===== */
     .event-banner {
       display: flex;
@@ -5076,14 +5090,25 @@
         return 0;
       }
     }
-    function countScratchToday() {
-      localStorage.setItem(DAILY_KEY, JSON.stringify({ date: todayStr(), count: scratchedToday() + 1 }));
+    // Intentos ganados hoy con cartas de «Intento extra»
+    function extraToday() {
+      try {
+        const o = JSON.parse(localStorage.getItem(DAILY_KEY) || "{}");
+        return o.date === todayStr() ? (o.extra || 0) : 0;
+      } catch (_) {
+        return 0;
+      }
+    }
+    function countScratchToday(extraWon = 0) {
+      localStorage.setItem(DAILY_KEY, JSON.stringify({
+        date: todayStr(), count: scratchedToday() + 1, extra: extraToday() + extraWon
+      }));
       updateUserInfo();
     }
     /* Cartas extra para un día concreto (clave = todayStr()) */
-    const DAILY_BONUS = { "2026-12-21": 2 };
+    const DAILY_BONUS = { "2026-12-21": 2, "2026-12-22": 2 };
     function todayLimit() {
-      return DAILY_LIMIT + (DAILY_BONUS[todayStr()] || 0);
+      return DAILY_LIMIT + (DAILY_BONUS[todayStr()] || 0) + extraToday();
     }
     /* Evento especial: Caza de piratas. Ese día, al raspar a Luffy se abren solas
        las cartas de sus hermanos Ace y Sabo (no gastan cartas del día).
@@ -5510,7 +5535,7 @@
         if (openedDays.has(item.day)) return;
         openedDays.add(item.day);
         saveState();
-        if (USER_MODE) countScratchToday();
+        if (USER_MODE) countScratchToday(item.extra ? 1 : 0);
         if (armedScratch && armedScratch.cvs === cvs) disarmScratch();
         card.classList.add('open');
         playRevealFx(card, didDrag);
@@ -5528,8 +5553,8 @@
           }
         }
         if (item.trap) {
-          card.setAttribute('aria-label', 'Carta trampa: sin premio');
-          setTimeout(() => showTrapToast(card), 450);
+          card.setAttribute('aria-label', item.extra ? 'Intento extra' : 'Carta trampa: sin premio');
+          setTimeout(() => showTrapToast(card, item.extra), 450);
         } else {
           card.setAttribute('aria-label', `Día ${item.day}: ${item.name}`);
           // Al terminar el giro se abre la tarjeta sola, sin otro toque.
@@ -5747,6 +5772,8 @@
       "¡Nada por aquí!", "¡Sigue buscando!", "¡Carta trampa!", "¡Ja! ¡Fallaste!",
       "Aquí no hay tesoro", "¡Otra vez será!"
     ];
+    const EXTRA_KEY = "one_piece_advent_extra_v1" + KEY_SUFFIX;
+    const EXTRA_SHARE = 0.3;
     const TRAP_TOASTS = [
       "😜 ¡Carta trampa! Sigue buscando",
       "🏴‍☠️ Aquí no hay tesoro… ¡prueba otra!",
@@ -5772,15 +5799,33 @@
         const j = Math.floor(rnd() * (i + 1));
         [list[i], list[j]] = [list[j], list[i]];
       }
+      /* El 30 % de las trampas sin raspar pasan a ser «Intento extra». Se sortean una sola
+         vez y se guardan; las trampas ya raspadas se quedan como estaban. */
+      let extras = null;
+      try { extras = JSON.parse(localStorage.getItem(EXTRA_KEY) || "null"); } catch (_) {}
+      if (!Array.isArray(extras)) {
+        const pool = traps.map((t) => t.day).filter((d) => !openedDays.has(d));
+        const total = pool.length ? Math.max(1, Math.round(pool.length * EXTRA_SHARE)) : 0;
+        extras = [];
+        while (extras.length < total) {
+          extras.push(pool.splice(Math.floor(Math.random() * pool.length), 1)[0]);
+        }
+        try { localStorage.setItem(EXTRA_KEY, JSON.stringify(extras)); } catch (_) {}
+      }
+      traps.forEach((t) => {
+        if (extras.includes(t.day)) { t.extra = true; t.name = "¡Intento extra!"; }
+      });
       return list;
     })();
 
-    function showTrapToast(card) {
+    function showTrapToast(card, extra = false) {
       const wrapper = card.parentElement;
       if (!wrapper || wrapper.querySelector('.lock-toast')) return;
       const toast = document.createElement('div');
       toast.className = 'lock-toast';
-      toast.textContent = TRAP_TOASTS[Math.floor(Math.random() * TRAP_TOASTS.length)];
+      toast.textContent = extra
+        ? "🎟️ ¡Ganas 1 intento más!"
+        : TRAP_TOASTS[Math.floor(Math.random() * TRAP_TOASTS.length)];
       wrapper.appendChild(toast);
       setTimeout(() => toast.remove(), 2000);
     }
@@ -5802,11 +5847,11 @@
         card.setAttribute("role", "button");
         card.setAttribute("tabindex", "0");
         card.setAttribute("aria-label", isOpen
-          ? (item.trap ? "Carta trampa: sin premio" : `Día ${item.day}: ${item.name}`)
+          ? (item.trap ? (item.extra ? "Intento extra" : "Carta trampa: sin premio") : `Día ${item.day}: ${item.name}`)
           : `Carta ${idx + 1}: sin raspar`);
-        if (item.trap) card.classList.add("trap-card");
+        if (item.trap) card.classList.add(item.extra ? "extra-card" : "trap-card");
 
-        const bountyText = item.trap ? "0-" : (BOUNTIES[item.day] || "DESCONOCIDA");
+        const bountyText = item.extra ? "1 CARTA MÁS" : item.trap ? "0-" : (BOUNTIES[item.day] || "DESCONOCIDA");
         const namiCoinsHtml = item.day === 3
           ? `<span class="card-coin" style="top:8%;left:6%;animation-delay:0s;">฿</span>
              <span class="card-coin" style="top:12%;right:6%;animation-delay:0.5s;">฿</span>
@@ -5890,9 +5935,9 @@
           <div class="door-inside${item.day === 9 ? ' brook-black' : ''}">
             ${namiCoinsHtml}
             ${brookNotesHtml}
-            <span class="wanted-day-pill">${item.trap ? "Trampa" : `Día ${item.day}`}</span>
+            <span class="wanted-day-pill">${item.extra ? "Extra" : item.trap ? "Trampa" : `Día ${item.day}`}</span>
             <div class="wanted-frame">
-              <div class="inside-emoji" data-day="${item.trap ? 0 : item.day}">${item.emoji}</div>
+              ${item.extra ? '<div class="extra-icon">+1</div>' : `<div class="inside-emoji" data-day="${item.trap ? 0 : item.day}">${item.emoji}</div>`}
             </div>
             <div class="inside-name">${item.name}</div>
             <div class="wanted-bounty">${bountyText}</div>
@@ -5917,7 +5962,7 @@
 
         insideEl.addEventListener('click', () => {
           if (item.trap) {
-            if (openedDays.has(item.day)) showTrapToast(card);
+            if (openedDays.has(item.day) && !item.extra) showTrapToast(card);
             return;
           }
           if (openedDays.has(item.day) && !isDayLocked(item.day)) {
@@ -5948,7 +5993,7 @@
               playRevealFx(card, false);
             }
             if (item.trap) {
-              showTrapToast(card);
+              showTrapToast(card, item.extra);
               return;
             }
             openModal(item.day);
@@ -9286,6 +9331,7 @@
       openedDays.clear();
       unlockedGifts = {};
       localStorage.removeItem(UNLOCK_KEY);
+      localStorage.removeItem(EXTRA_KEY); // nuevo sorteo de intentos extra al recargar
       gridIntroDone = false;
       renderGrid();
     });
