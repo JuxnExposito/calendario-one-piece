@@ -2812,6 +2812,83 @@
       text-shadow: 0 2px 0 rgba(255, 255, 255, 0.6);
     }
 
+    /* Carta de cambio y selector de tres opciones */
+    .swap-icon {
+      background: radial-gradient(circle, #ccfbf1 0%, #2dd4bf 55%, #0f766e 100%);
+      font-size: 3.2rem;
+    }
+    .swap-overlay {
+      position: fixed;
+      inset: 0;
+      z-index: 70;
+      display: grid;
+      place-items: center;
+      padding: 16px;
+      background: rgba(6, 10, 24, 0.78);
+    }
+    .swap-overlay[hidden] { display: none; }
+    .swap-box {
+      width: min(100%, 400px);
+      padding: 20px 14px 14px;
+      border-radius: 16px;
+      border: 2px solid var(--gold);
+      background: linear-gradient(155deg, #f6e9cb 0%, #ecd9ab 55%, #dfc48e 100%);
+      color: #3b2410;
+      text-align: center;
+      box-shadow: 0 18px 44px rgba(0, 0, 0, 0.6);
+    }
+    .swap-title {
+      font-family: 'Didot', 'Bodoni MT', 'Baskerville', Georgia, serif;
+      font-weight: 900;
+      font-size: 1.45rem;
+    }
+    .swap-text { margin: 6px 0 14px; font-size: 0.92rem; }
+    .swap-options { display: flex; justify-content: center; gap: 10px; }
+    .swap-option {
+      position: relative;
+      width: 95px;
+      height: 137px;
+      padding: 0;
+      border: 0;
+      border-radius: 6px;
+      background: none;
+      cursor: pointer;
+      transition: transform 0.2s ease;
+    }
+    .swap-option .door-inside {
+      width: 190px;
+      height: 274px;
+      inset: auto;
+      left: 0;
+      top: 0;
+      transform: scale(0.5);
+      transform-origin: top left;
+      visibility: visible;
+      pointer-events: none;
+    }
+    .swap-option .wanted-day-pill { display: none; }
+    .swap-option[aria-pressed="true"] {
+      transform: translateY(-6px) scale(1.05);
+      box-shadow: 0 0 0 4px #b91c1c, 0 0 18px rgba(185, 28, 28, 0.6);
+    }
+    .swap-go, .swap-later {
+      display: block;
+      width: 100%;
+      border: 0;
+      font: inherit;
+      cursor: pointer;
+    }
+    .swap-go {
+      margin-top: 18px;
+      padding: 13px;
+      border-radius: 999px;
+      background: #8b1d1d;
+      color: #fde68a;
+      font-weight: 800;
+    }
+    .swap-go:disabled { opacity: 0.5; cursor: default; }
+    .swap-later { margin-top: 4px; padding: 10px; background: none; color: #5b3a1a; font-size: 0.88rem; }
+
     /* ===== Evento especial (Caza de piratas) ===== */
     .event-banner {
       display: flex;
@@ -4842,6 +4919,16 @@
       </div>
     </section>
 
+    <div class="swap-overlay" id="swapOverlay" role="dialog" aria-modal="true" aria-labelledby="swapTitle" hidden>
+      <div class="swap-box">
+        <div class="swap-title" id="swapTitle">🔄 ¡Cambio de carta!</div>
+        <p class="swap-text">Cámbiala por una de estas. Solo puedes elegir una.</p>
+        <div class="swap-options" id="swapOptions"></div>
+        <button type="button" class="swap-go" id="swapGo" disabled>Elige una carta</button>
+        <button type="button" class="swap-later" id="swapLater">Decidir luego</button>
+      </div>
+    </div>
+
     <main class="grid" id="calendarGrid" aria-label="Casillas del calendario de adviento"></main>
 
     <div class="countdown" id="countdown" aria-live="polite"></div>
@@ -4968,7 +5055,7 @@
         name: "Brook",
         role: "Músico · Piratas de Sombrero de Paja",
         emoji: "🎻",
-        sealed: {"s":"4pBLAl8S6AaVRo0LmHtujQ==","i":"ARdRTDi/ZFgDSI/Q","c":"W8DazIYmD2/Fhi8/eYbTpR2C4n8oK1q6slJYMIBkigJmts19LmNo8NcWCLKTaD3uOtHeh/g+pucuKD5pLKBxPN+zSFPxD6Z/UYi6tEUHzysH"},
+        sealed: {"s":"ob+0QJQonLw8BplKleLmFg==","i":"tkuPTcTE6stNoSj6","c":"TBbz/JXW4vD0kT1r6qihUbARWyyt6QkOoh9kXB7YDiTOAb/g8tzhHwvWVh6ALrVhz478pTW6g2R7+a1mbgbGenz9cKfIGkpV7XjwvZTMR9xyJss="},
         quote: "«¡Yohohoho! Qué alegría estar vivo para celebrar.»"
       },
       {
@@ -5644,7 +5731,8 @@
       function autoOpen() {
         openAfterRelease = false;
         if (!card.isConnected || modalBackdrop.classList.contains('visible')) return;
-        if (!isDayLocked(item.day)) openModal(item.day);
+        if (item.swap) openSwap(item.day);
+        else if (!isDayLocked(item.day)) openModal(item.day);
       }
 
       function getPos(e) {
@@ -5691,29 +5779,21 @@
         if (openedDays.has(item.day)) return;
         openedDays.add(item.day);
         saveState();
-        if (USER_MODE) countScratchToday(item.extra ? 1 : 0);
+        const swapping = item.swap && startSwap(item.day);
+        // Sin cartas por las que cambiar, el cambio devuelve el intento
+        const wonExtra = item.extra || (item.swap && !swapping);
+        if (USER_MODE) countScratchToday(wonExtra ? 1 : 0);
         if (armedScratch && armedScratch.cvs === cvs) disarmScratch();
         card.classList.add('open');
         playRevealFx(card, didDrag);
         if (item.day === ROGER_DAY && rogerEventActive()) updateEventBanner();
         let autoOpenDelay = 1000;
-        if (item.day === PIRATE_HUNT_LEADER && pirateHuntActive()) {
-          const pending = PIRATE_HUNT_BROTHERS.filter((d) => !openedDays.has(d) && forceRevealers.has(d));
-          if (pending.length) {
-            autoOpenDelay = 1300 + pending.length * 700 + 900;
-            setTimeout(() => showEventToast('🏴‍☠️ ¡Caza de piratas!<small>Luffy ha llamado a sus hermanos: ¡Ace y Sabo se unen!</small>'), 900);
-            pending.forEach((d, i) => setTimeout(() => {
-              const fn = forceRevealers.get(d);
-              if (fn) fn();
-            }, 1300 + i * 700));
-            setTimeout(updateEventBanner, 1300 + pending.length * 700);
-          }
-        }
-        if (item.trap) {
+        if (item.day === PIRATE_HUNT_LEADER) autoOpenDelay = callLuffyBrothers();
+        if (item.trap && !swapping) {
           card.setAttribute('aria-label', item.extra ? 'Intento extra' : 'Carta trampa: sin premio');
-          setTimeout(() => showTrapToast(card, item.extra), 450);
+          setTimeout(() => showTrapToast(card, wonExtra), 450);
         } else {
-          card.setAttribute('aria-label', `Día ${item.day}: ${item.name}`);
+          card.setAttribute('aria-label', item.swap ? item.name : `Día ${item.day}: ${item.name}`);
           // Al terminar el giro se abre la tarjeta sola, sin otro toque.
           // Si el dedo sigue raspando, espera a que lo levante (así ese toque no la cierra)
           setTimeout(() => {
@@ -5937,6 +6017,117 @@
       "🤡 ¡Buggy te ha engañado!",
       "💨 ¡Vacía! El tesoro está en otra carta"
     ];
+    /* Cambio de carta: se elige una de tres cartas al azar, que se abre sin gastar intento */
+    const SWAP_KEY = "one_piece_advent_swap_v1" + KEY_SUFFIX;
+    const SWAP_EXCLUDED = [3, 5, 23]; // Nami, Sanji y Roger
+    let swapState = {};
+    try { swapState = JSON.parse(localStorage.getItem(SWAP_KEY) || "{}") || {}; } catch (_) {}
+    let swapActive = null; // { id, choice }
+    function saveSwap() {
+      try { localStorage.setItem(SWAP_KEY, JSON.stringify(swapState)); } catch (_) {}
+    }
+    function shuffled(list) {
+      const a = [...list];
+      for (let i = a.length - 1; i > 0; i--) {
+        const j = Math.floor(Math.random() * (i + 1));
+        [a[i], a[j]] = [a[j], a[i]];
+      }
+      return a;
+    }
+    function swapName(id) {
+      const pick = swapState.picks[id];
+      const who = pick && pick.chosen && DAYS.find((d) => d.day === pick.chosen);
+      return who ? `Cambiada por ${who.name}` : "¡Cambio de carta!";
+    }
+    // Las opciones se guardan: recargar no da otras tres. Solo se repone la que ya se haya abierto
+    function swapOptions(id) {
+      const pick = swapState.picks[id];
+      const free = DAYS.map((d) => d.day).filter((d) => !openedDays.has(d) && !SWAP_EXCLUDED.includes(d));
+      const keep = pick.options.filter((d) => free.includes(d));
+      const extra = shuffled(free.filter((d) => !keep.includes(d)));
+      pick.options = [...keep, ...extra].slice(0, 3);
+      saveSwap();
+      return pick.options;
+    }
+    // Se llama al raspar la carta; false si ya no queda ninguna carta por la que cambiar
+    function startSwap(id) {
+      swapState.picks[id] = { options: [], chosen: null };
+      return swapOptions(id).length > 0;
+    }
+    function openSwap(id) {
+      const overlay = document.getElementById('swapOverlay');
+      const pick = swapState.picks[id];
+      if (!pick || pick.chosen || !overlay.hidden || modalBackdrop.classList.contains('visible')) return;
+      const options = swapOptions(id);
+      if (!options.length) return;
+      swapActive = { id, choice: null };
+      const go = document.getElementById('swapGo');
+      go.disabled = true;
+      go.textContent = 'Elige una carta';
+      const box = document.getElementById('swapOptions');
+      box.replaceChildren(...options.map((day) => {
+        const who = DAYS.find((d) => d.day === day);
+        const b = document.createElement('button');
+        b.type = 'button';
+        b.className = 'swap-option';
+        b.dataset.day = String(day);
+        b.setAttribute('aria-label', who.name);
+        b.setAttribute('aria-pressed', 'false');
+        const src = gridEl.querySelector(`.door-card[data-day="${day}"] .door-inside`);
+        if (src) b.appendChild(src.cloneNode(true));
+        b.addEventListener('click', () => {
+          swapActive.choice = day;
+          box.querySelectorAll('.swap-option').forEach((o) => o.setAttribute('aria-pressed', String(o === b)));
+          go.disabled = false;
+          go.textContent = `Cambiar por ${who.name}`;
+        });
+        return b;
+      }));
+      overlay.hidden = false;
+    }
+    function closeSwap() {
+      document.getElementById('swapOverlay').hidden = true;
+      swapActive = null;
+    }
+    function confirmSwap() {
+      if (!swapActive || !swapActive.choice) return;
+      const { id, choice } = swapActive;
+      closeSwap();
+      const reveal = forceRevealers.get(choice);
+      if (openedDays.has(choice) || !reveal) return;
+      swapState.picks[id].chosen = choice;
+      saveSwap();
+      const entry = GRID_ENTRIES.find((e) => e.day === id);
+      if (entry) entry.name = swapName(id);
+      const label = gridEl.querySelector(`.door-card[data-day="${id}"] .inside-name`);
+      if (label) label.textContent = swapName(id);
+      const target = gridEl.querySelector(`.door-card[data-day="${choice}"]`);
+      target.scrollIntoView({ block: 'center', behavior: 'instant' });
+      setTimeout(() => {
+        reveal();
+        const wait = choice === PIRATE_HUNT_LEADER ? callLuffyBrothers() : 1000;
+        setTimeout(() => {
+          if (!modalBackdrop.classList.contains('visible')) openModal(choice);
+        }, wait);
+      }, 350);
+    }
+    // Evento Caza de piratas: devuelve cuánto esperar antes de abrir la ficha de Luffy
+    function callLuffyBrothers() {
+      if (!pirateHuntActive()) return 1000;
+      const pending = PIRATE_HUNT_BROTHERS.filter((d) => !openedDays.has(d) && forceRevealers.has(d));
+      if (!pending.length) {
+        updateEventBanner();
+        return 1000;
+      }
+      setTimeout(() => showEventToast('🏴‍☠️ ¡Caza de piratas!<small>Luffy ha llamado a sus hermanos: ¡Ace y Sabo se unen!</small>'), 900);
+      pending.forEach((d, i) => setTimeout(() => {
+        const fn = forceRevealers.get(d);
+        if (fn) fn();
+      }, 1300 + i * 700));
+      setTimeout(updateEventBanner, 1300 + pending.length * 700);
+      return 1300 + pending.length * 700 + 900;
+    }
+
     const GRID_ENTRIES = (() => {
       const traps = Array.from({ length: 24 }, (_, k) => ({
         day: 101 + k,
@@ -5972,6 +6163,19 @@
       traps.forEach((t) => {
         if (extras.includes(t.day)) { t.extra = true; t.name = "¡Intento extra!"; }
       });
+      /* La mitad de los intentos extra sin raspar pasan a ser «Cambio de carta» (un solo sorteo) */
+      if (!Array.isArray(swapState.ids)) {
+        const pool = extras.filter((d) => !openedDays.has(d));
+        const total = Math.round(pool.length / 2);
+        swapState = { ids: shuffled(pool).slice(0, total), picks: {} };
+        saveSwap();
+      }
+      traps.forEach((t) => {
+        if (!swapState.ids.includes(t.day)) return;
+        t.extra = false;
+        t.swap = true;
+        t.name = swapName(t.day);
+      });
       return list;
     })();
 
@@ -6004,11 +6208,11 @@
         card.setAttribute("role", "button");
         card.setAttribute("tabindex", "0");
         card.setAttribute("aria-label", isOpen
-          ? (item.trap ? (item.extra ? "Intento extra" : "Carta trampa: sin premio") : `Día ${item.day}: ${item.name}`)
+          ? (item.trap ? (item.swap ? item.name : item.extra ? "Intento extra" : "Carta trampa: sin premio") : `Día ${item.day}: ${item.name}`)
           : `Carta ${idx + 1}: sin raspar`);
-        if (item.trap) card.classList.add(item.extra ? "extra-card" : "trap-card");
+        if (item.trap) card.classList.add(item.swap ? "swap-card" : item.extra ? "extra-card" : "trap-card");
 
-        const bountyText = item.extra ? "1 CARTA MÁS" : item.trap ? "0-" : (BOUNTIES[item.day] || "DESCONOCIDA");
+        const bountyText = item.swap ? "ELIGE OTRA" : item.extra ? "1 CARTA MÁS" : item.trap ? "0-" : (BOUNTIES[item.day] || "DESCONOCIDA");
         const namiCoinsHtml = item.day === 3
           ? `<span class="card-coin" style="top:8%;left:6%;animation-delay:0s;">฿</span>
              <span class="card-coin" style="top:12%;right:6%;animation-delay:0.5s;">฿</span>
@@ -6092,9 +6296,9 @@
           <div class="door-inside${item.day === 9 ? ' brook-black' : ''}">
             ${namiCoinsHtml}
             ${brookNotesHtml}
-            <span class="wanted-day-pill">${item.extra ? "Extra" : item.trap ? "Trampa" : `Día ${item.day}`}</span>
+            <span class="wanted-day-pill">${item.swap ? "Cambio" : item.extra ? "Extra" : item.trap ? "Trampa" : `Día ${item.day}`}</span>
             <div class="wanted-frame">
-              ${item.extra ? '<div class="extra-icon">+1</div>' : `<div class="inside-emoji" data-day="${item.trap ? 0 : item.day}">${item.emoji}</div>`}
+              ${item.swap ? '<div class="extra-icon swap-icon">🔄</div>' : item.extra ? '<div class="extra-icon">+1</div>' : `<div class="inside-emoji" data-day="${item.trap ? 0 : item.day}">${item.emoji}</div>`}
             </div>
             <div class="inside-name">${item.name}</div>
             <div class="wanted-bounty">${bountyText}</div>
@@ -6118,6 +6322,10 @@
         const insideEl = card.querySelector('.door-inside');
 
         insideEl.addEventListener('click', () => {
+          if (item.swap) {
+            if (openedDays.has(item.day)) openSwap(item.day);
+            return;
+          }
           if (item.trap) {
             if (openedDays.has(item.day) && !item.extra) showTrapToast(card);
             return;
@@ -6148,6 +6356,11 @@
               saveState();
               card.classList.add("open");
               playRevealFx(card, false);
+              if (item.swap) startSwap(item.day);
+            }
+            if (item.swap) {
+              openSwap(item.day);
+              return;
             }
             if (item.trap) {
               showTrapToast(card, item.extra);
@@ -9297,6 +9510,11 @@
        sin la palabra no se puede leer ni mirando el código. */
     const UNLOCK_KEY = "one_piece_advent_unlocked_v1" + KEY_SUFFIX;
     let unlockedGifts = JSON.parse(localStorage.getItem(UNLOCK_KEY) || "{}");
+    // La sorpresa del día 9 cambió: quien ya la había abierto escribe la palabra otra vez para ver la nueva
+    if (/karaoke/.test(unlockedGifts[9] || "")) {
+      delete unlockedGifts[9];
+      localStorage.setItem(UNLOCK_KEY, JSON.stringify(unlockedGifts));
+    }
 
     const normalizeKeyword = (w) => w.normalize('NFD').replace(/[\u0300-\u036f]/g, '')
       .toLowerCase().replace(/[^a-z0-9ñ]/g, '');
@@ -9493,6 +9711,8 @@
       unlockedGifts = {};
       localStorage.removeItem(UNLOCK_KEY);
       localStorage.removeItem(ROGER_KEY);
+      localStorage.removeItem(SWAP_KEY);
+      swapState.picks = {};
       rogerState = {};
       rogerCelebrate = false;
       localStorage.removeItem(EXTRA_KEY); // nuevo sorteo de intentos extra al recargar
@@ -9733,6 +9953,8 @@ function renderChibiBadge(dayNum, isModal = false) {
     document.getElementById('eventBtn').addEventListener('click', () => {
       if (openedDays.has(ROGER_DAY)) openModal(ROGER_DAY);
     });
+    document.getElementById('swapGo').addEventListener('click', confirmSwap);
+    document.getElementById('swapLater').addEventListener('click', closeSwap);
     setInterval(rogerTick, 500);
     // Si la página sigue abierta de un día para otro, refresca el límite y el evento
     document.addEventListener('visibilitychange', () => {
