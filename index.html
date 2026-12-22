@@ -2828,6 +2828,8 @@
     }
     .swap-overlay[hidden] { display: none; }
     .swap-box {
+      max-height: 100%;
+      overflow-y: auto;
       width: min(100%, 400px);
       padding: 20px 14px 14px;
       border-radius: 16px;
@@ -2843,7 +2845,39 @@
       font-size: 1.45rem;
     }
     .swap-text { margin: 6px 0 14px; font-size: 0.92rem; }
-    .swap-options { display: flex; justify-content: center; gap: 10px; }
+    .swap-label {
+      margin: 0 0 6px;
+      font-size: 0.74rem;
+      font-weight: 800;
+      letter-spacing: 0.08em;
+      text-transform: uppercase;
+      color: #8b1d1d;
+    }
+    .swap-give {
+      display: flex;
+      gap: 8px;
+      margin-bottom: 14px;
+      padding: 6px;
+      overflow-x: auto;
+      -webkit-overflow-scrolling: touch;
+    }
+    .swap-give::before, .swap-give::after { content: ""; margin: auto; }
+    .swap-mine {
+      flex: 0 0 74px;
+      padding: 5px;
+      border: 1px solid rgba(68, 34, 10, 0.35);
+      border-radius: 8px;
+      background: #fffaf0;
+      color: #3b2410;
+      font: inherit;
+      font-size: 0.68rem;
+      font-weight: 700;
+      line-height: 1.15;
+      cursor: pointer;
+    }
+    .swap-mine img { display: block; width: 100%; height: 58px !important; margin-bottom: 4px; border-radius: 5px; }
+    .swap-mine[aria-pressed="true"] { box-shadow: 0 0 0 4px #b91c1c; }
+    .swap-options { display: flex; justify-content: center; gap: 10px; padding-top: 10px; }
     .swap-option {
       position: relative;
       width: 95px;
@@ -4922,7 +4956,10 @@
     <div class="swap-overlay" id="swapOverlay" role="dialog" aria-modal="true" aria-labelledby="swapTitle" hidden>
       <div class="swap-box">
         <div class="swap-title" id="swapTitle">🔄 ¡Cambio de carta!</div>
-        <p class="swap-text">Cámbiala por una de estas. Solo puedes elegir una.</p>
+        <p class="swap-text">Entrega una carta que ya destapaste y llévate una de estas tres. La que entregues volverá a quedar tapada.</p>
+        <div class="swap-label">Entregas</div>
+        <div class="swap-give" id="swapGive"></div>
+        <div class="swap-label">Recibes</div>
         <div class="swap-options" id="swapOptions"></div>
         <button type="button" class="swap-go" id="swapGo" disabled>Elige una carta</button>
         <button type="button" class="swap-later" id="swapLater">Decidir luego</button>
@@ -6017,12 +6054,13 @@
       "🤡 ¡Buggy te ha engañado!",
       "💨 ¡Vacía! El tesoro está en otra carta"
     ];
-    /* Cambio de carta: se elige una de tres cartas al azar, que se abre sin gastar intento */
+    /* Cambio de carta: se entrega un personaje ya destapado (vuelve a quedar tapado, y su sorpresa
+       bloqueada) y se recibe una de tres cartas al azar, sin gastar intento */
     const SWAP_KEY = "one_piece_advent_swap_v1" + KEY_SUFFIX;
-    const SWAP_EXCLUDED = [3, 5, 23]; // Nami, Sanji y Roger
+    const SWAP_EXCLUDED = [3, 5, 23]; // Nami, Sanji y Roger: ni se entregan ni se reciben
     let swapState = {};
     try { swapState = JSON.parse(localStorage.getItem(SWAP_KEY) || "{}") || {}; } catch (_) {}
-    let swapActive = null; // { id, choice }
+    let swapActive = null; // { id, give, choice }
     function saveSwap() {
       try { localStorage.setItem(SWAP_KEY, JSON.stringify(swapState)); } catch (_) {}
     }
@@ -6049,21 +6087,49 @@
       saveSwap();
       return pick.options;
     }
-    // Se llama al raspar la carta; false si ya no queda ninguna carta por la que cambiar
+    function swapGiveable() {
+      return DAYS.filter((d) => openedDays.has(d.day) && !SWAP_EXCLUDED.includes(d.day));
+    }
+    // Se llama al raspar la carta; false si no hay carta que entregar o que recibir
     function startSwap(id) {
       swapState.picks[id] = { options: [], chosen: null };
-      return swapOptions(id).length > 0;
+      return swapOptions(id).length > 0 && swapGiveable().length > 0;
     }
     function openSwap(id) {
       const overlay = document.getElementById('swapOverlay');
       const pick = swapState.picks[id];
       if (!pick || pick.chosen || !overlay.hidden || modalBackdrop.classList.contains('visible')) return;
       const options = swapOptions(id);
-      if (!options.length) return;
-      swapActive = { id, choice: null };
+      const mine = swapGiveable();
+      if (!options.length || !mine.length) return;
+      swapActive = { id, give: null, choice: null };
       const go = document.getElementById('swapGo');
       go.disabled = true;
-      go.textContent = 'Elige una carta';
+      go.textContent = 'Elige qué entregas';
+      const refresh = () => {
+        const { give, choice } = swapActive;
+        const nameOf = (day) => DAYS.find((d) => d.day === day).name;
+        go.disabled = !give || !choice;
+        go.textContent = !give ? 'Elige qué entregas' : !choice ? 'Elige qué recibes'
+          : `Cambiar ${nameOf(give)} por ${nameOf(choice)}`;
+      };
+      const giveBox = document.getElementById('swapGive');
+      giveBox.replaceChildren(...mine.map((who) => {
+        const b = document.createElement('button');
+        b.type = 'button';
+        b.className = 'swap-mine';
+        b.dataset.day = String(who.day);
+        b.setAttribute('aria-pressed', 'false');
+        const img = gridEl.querySelector(`.door-card[data-day="${who.day}"] .inside-emoji img`);
+        if (img) b.appendChild(img.cloneNode(true));
+        b.append(who.name);
+        b.addEventListener('click', () => {
+          swapActive.give = who.day;
+          giveBox.querySelectorAll('.swap-mine').forEach((o) => o.setAttribute('aria-pressed', String(o === b)));
+          refresh();
+        });
+        return b;
+      }));
       const box = document.getElementById('swapOptions');
       box.replaceChildren(...options.map((day) => {
         const who = DAYS.find((d) => d.day === day);
@@ -6078,8 +6144,7 @@
         b.addEventListener('click', () => {
           swapActive.choice = day;
           box.querySelectorAll('.swap-option').forEach((o) => o.setAttribute('aria-pressed', String(o === b)));
-          go.disabled = false;
-          go.textContent = `Cambiar por ${who.name}`;
+          refresh();
         });
         return b;
       }));
@@ -6090,17 +6155,24 @@
       swapActive = null;
     }
     function confirmSwap() {
-      if (!swapActive || !swapActive.choice) return;
-      const { id, choice } = swapActive;
+      if (!swapActive || !swapActive.choice || !swapActive.give) return;
+      const { id, give, choice } = swapActive;
       closeSwap();
-      const reveal = forceRevealers.get(choice);
-      if (openedDays.has(choice) || !reveal) return;
+      if (openedDays.has(choice) || !openedDays.has(give)) return;
+      swapState.picks[id].given = give;
       swapState.picks[id].chosen = choice;
       saveSwap();
       const entry = GRID_ENTRIES.find((e) => e.day === id);
       if (entry) entry.name = swapName(id);
-      const label = gridEl.querySelector(`.door-card[data-day="${id}"] .inside-name`);
-      if (label) label.textContent = swapName(id);
+      // La carta entregada vuelve a taparse y su sorpresa a bloquearse
+      openedDays.delete(give);
+      delete unlockedGifts[give];
+      localStorage.setItem(UNLOCK_KEY, JSON.stringify(unlockedGifts));
+      if (armedScratch) disarmScratch();
+      activeScratch = null;
+      renderGrid();
+      updateEventBanner();
+      const reveal = forceRevealers.get(choice);
       const target = gridEl.querySelector(`.door-card[data-day="${choice}"]`);
       target.scrollIntoView({ block: 'center', behavior: 'instant' });
       setTimeout(() => {
